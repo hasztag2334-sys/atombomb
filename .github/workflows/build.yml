@@ -1,0 +1,27 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Przygotuj MDK
+        run: |
+          git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle.git mdk
+          rm -rf mdk/src
+          cp -r src mdk/src
+          sed -i 's/^mod_id=.*/mod_id=atombomb/' mdk/gradle.properties
+      - name: Zbuduj moda
+        run: |
+          cd mdk
+          chmod +x gradlew
+          ./gradlew build
+      - uses: actions/upload-artifact@v5
+        with:
+          name: atombomb-jar
+          path: mdk/build/libs/*.jar
