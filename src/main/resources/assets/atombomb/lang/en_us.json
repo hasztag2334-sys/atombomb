@@ -1,0 +1,8 @@
+{
+  "block.atombomb.nuke_bomb": "Atomic Bomb (15 kt)",
+  "itemGroup.atombomb": "Atomic Bomb",
+  "gui.atombomb.timer": "Detonation timer",
+  "gui.atombomb.arm": "ARM AND DETONATE",
+  "message.atombomb.countdown": "Detonation in %s",
+  "message.atombomb.armed": "The bomb is already armed!"
+}

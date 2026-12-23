@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["NTN", "TST", "NTN"],
+  "key": {
+    "N": { "item": "minecraft:netherite_ingot" },
+    "T": { "item": "minecraft:tnt" },
+    "S": { "item": "minecraft:nether_star" }
+  },
+  "result": { "id": "atombomb:nuke_bomb", "count": 1 }
+}
