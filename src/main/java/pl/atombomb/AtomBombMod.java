@@ -14,5 +14,6 @@ public class AtomBombMod {
         ModRegistry.register(modBus);
         modBus.addListener(Network::register);
         container.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
     }
 }

@@ -4,7 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "atombomb"
-version = "1.0.0"
+version = "2.0.0"
 displayName = "Atomic Bomb 15kt"
 description = '''One block: a 15 kt atomic bomb with a timer GUI and a staged, realistic blast (crater, thermal and blast zones, fireball, mushroom cloud).'''
 

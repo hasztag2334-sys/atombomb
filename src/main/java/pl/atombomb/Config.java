@@ -21,6 +21,10 @@ public final class Config {
             .comment("Czy wybuch podpala teren (do 1500 m).")
             .define("startFires", true);
 
+    public static final ModConfigSpec.BooleanValue FELL_TREES = B
+            .comment("Czy fala uderzeniowa powala drzewa (540-1500 m).")
+            .define("fellTrees", true);
+
     public static final ModConfigSpec.BooleanValue LOAD_MISSING_CHUNKS = B
             .comment("Jesli true, chunki niezaladowane w momencie nadejscia fali zostana wczytane (blokujaco!) i zniszczone. Domyslnie niszczone sa tylko juz zaladowane chunki.")
             .define("loadMissingChunks", false);

@@ -216,6 +216,11 @@ public class NukeBlast {
             }
         }
 
+        // 540-1500 m: fala uderzeniowa kladzie drzewa (zanim usuniemy liscie z tej kolumny)
+        if (d > BUILDING_RADIUS && Config.FELL_TREES.get()) {
+            TreeFeller.tryFell(level, random, x, z, ground, x + 0.5 - cx0, z + 0.5 - cz0, d);
+        }
+
         int rubble = 0;
         if (d > INCINERATION_RADIUS && d <= BUILDING_RADIUS) {
             int maxR = 1 + (int) (3 * (d - INCINERATION_RADIUS) / (BUILDING_RADIUS - INCINERATION_RADIUS));

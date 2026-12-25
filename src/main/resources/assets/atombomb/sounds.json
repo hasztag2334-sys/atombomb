@@ -1,0 +1,38 @@
+{
+  "blast_near": {
+    "subtitle": "subtitles.atombomb.blast",
+    "sounds": [
+      {
+        "name": "atombomb:blast_near",
+        "stream": true
+      }
+    ]
+  },
+  "blast_far": {
+    "subtitle": "subtitles.atombomb.blast",
+    "sounds": [
+      {
+        "name": "atombomb:blast_far",
+        "stream": true
+      }
+    ]
+  },
+  "wind": {
+    "subtitle": "subtitles.atombomb.wind",
+    "sounds": [
+      {
+        "name": "atombomb:wind",
+        "stream": true
+      }
+    ]
+  },
+  "tremor": {
+    "subtitle": "subtitles.atombomb.tremor",
+    "sounds": [
+      {
+        "name": "atombomb:tremor",
+        "stream": true
+      }
+    ]
+  }
+}
