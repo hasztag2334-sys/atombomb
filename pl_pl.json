@@ -1,0 +1,23 @@
+{
+  "block.atombomb.nuke_bomb": "Bomba atomowa (15 kt)",
+  "itemGroup.atombomb": "Bomba atomowa",
+  "gui.atombomb.timer": "Czas do detonacji",
+  "gui.atombomb.arm": "ODPAL",
+  "message.atombomb.countdown": "Detonacja za %s",
+  "message.atombomb.armed": "Bomba jest już odpalona!",
+  "subtitles.atombomb.blast": "Wybuch jądrowy",
+  "subtitles.atombomb.wind": "Podmuch",
+  "subtitles.atombomb.tremor": "Ziemia drży",
+  "atombomb.configuration.title": "Ustawienia: %s",
+  "atombomb.configuration.effectsQuality": "Jakość efektów",
+  "atombomb.configuration.effectsQuality.tooltip": "Zmniejsz, jeśli masz za mało FPS.",
+  "atombomb.configuration.cameraShake": "Wstrząsy kamery",
+  "atombomb.configuration.flashIntensity": "Jasność błysku",
+  "atombomb.configuration.maxMillisPerTick": "Czas niszczenia (ms na tick)",
+  "atombomb.configuration.damageBlocks": "Niszcz bloki",
+  "atombomb.configuration.damageEntities": "Rań istoty",
+  "atombomb.configuration.startFires": "Podpalaj",
+  "atombomb.configuration.fellTrees": "Powalaj drzewa",
+  "atombomb.configuration.loadMissingChunks": "Wczytuj brakujące chunki",
+  "atombomb.configuration.loadMissingChunksRadius": "Promień wczytywania chunków"
+}

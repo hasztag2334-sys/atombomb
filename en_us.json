@@ -1,0 +1,23 @@
+{
+  "block.atombomb.nuke_bomb": "Atomic Bomb (15 kt)",
+  "itemGroup.atombomb": "Atomic Bomb",
+  "gui.atombomb.timer": "Detonation timer",
+  "gui.atombomb.arm": "ARM AND DETONATE",
+  "message.atombomb.countdown": "Detonation in %s",
+  "message.atombomb.armed": "The bomb is already armed!",
+  "subtitles.atombomb.blast": "Nuclear explosion",
+  "subtitles.atombomb.wind": "Blast wind",
+  "subtitles.atombomb.tremor": "Ground shakes",
+  "atombomb.configuration.title": "%s configuration",
+  "atombomb.configuration.effectsQuality": "Effects quality",
+  "atombomb.configuration.effectsQuality.tooltip": "Lower it if you do not get enough FPS.",
+  "atombomb.configuration.cameraShake": "Camera shake",
+  "atombomb.configuration.flashIntensity": "Flash brightness",
+  "atombomb.configuration.maxMillisPerTick": "Destruction budget (ms per tick)",
+  "atombomb.configuration.damageBlocks": "Destroy blocks",
+  "atombomb.configuration.damageEntities": "Hurt entities",
+  "atombomb.configuration.startFires": "Start fires",
+  "atombomb.configuration.fellTrees": "Fell trees",
+  "atombomb.configuration.loadMissingChunks": "Load missing chunks",
+  "atombomb.configuration.loadMissingChunksRadius": "Chunk loading radius"
+}
