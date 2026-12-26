@@ -66,28 +66,19 @@ public final class NukeBlastManager {
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Blasts data = Blasts.of(level);
-        for (var it = data.list.iterator(); it.hasNext(); ) {
-            NukeBlast blast = it.next();
+        for (NukeBlast blast : data.list) {
             try {
                 if (blast.tick()) data.setDirty();
-                if (blast.complete()) {
-                    LogUtils.getLogger().info("[atombomb] zakonczony: {}", blast.status());
-                    lastFinished = blast.status();
-                    lastFailed = blast.failedCount();
-                    it.remove();
-                    data.setDirty();
-                }
             } catch (Exception ex) {
                 LogUtils.getLogger().error("Nuke blast tick failed", ex);
             }
         }
     }
 
-    static String lastFinished = null;
-    static int lastFailed = 0;
-
-    static boolean idle(ServerLevel level) {
-        return Blasts.of(level).list.isEmpty();
+    static int destroyedChunks(ServerLevel level) {
+        int n = 0;
+        for (NukeBlast b : Blasts.of(level).list) n += b.doneCount();
+        return n;
     }
 
     @SubscribeEvent
@@ -95,10 +86,7 @@ public final class NukeBlastManager {
         event.getDispatcher().register(Commands.literal("atombomb").then(Commands.literal("status").executes(ctx -> {
             List<NukeBlast> list = Blasts.of(ctx.getSource().getLevel()).list;
             for (NukeBlast b : list) ctx.getSource().sendSuccess(() -> Component.literal(b.status()), false);
-            if (list.isEmpty()) {
-                String text = lastFinished == null ? "Brak wybuchow w toku." : "Zakonczony " + lastFinished;
-                ctx.getSource().sendSuccess(() -> Component.literal(text), false);
-            }
+            if (list.isEmpty()) ctx.getSource().sendSuccess(() -> Component.literal("Nie bylo jeszcze wybuchu."), false);
             return list.size();
         })));
     }

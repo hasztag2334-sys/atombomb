@@ -4,7 +4,6 @@ import static pl.atombomb.blast.NukeConstants.BLAST_SPEED_PER_TICK;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -12,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.TicketType;
+import net.minecraft.server.level.ServerPlayer;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.tags.BlockTags;
@@ -58,12 +57,9 @@ public class NukeBlast {
     private int tick = 0;
     private double lastEntityRadius = -1.0;
 
-    private static final long FIRE_WINDOW_TICKS = 2400;
-    private static final int MAX_IN_FLIGHT = 32;       // ile chunkow naraz wczytujemy
-    private static final int LOAD_TIMEOUT = 1200;      // tickow, potem chunk wraca na koniec kolejki
+    private static final long FIRE_WINDOW_TICKS = 2400; // chunki odwiedzone po 2 min nie zapalaja sie
     private static final int MAX_FAILS = 3;
-    private static final TicketType<ChunkPos> TICKET =
-            TicketType.create("atombomb", Comparator.comparingLong(ChunkPos::toLong));
+    static final List<ChunkPos> TEST_OBSERVERS = new ArrayList<>(); // tylko dla SelfTest (serwer bez graczy)
 
     private final float yield;
     private final double scale;                        // pierwiastek szescienny z mocy wzgledem 15 kt
@@ -71,17 +67,9 @@ public class NukeBlast {
     private final LongOpenHashSet done = new LongOpenHashSet();
     private final LongOpenHashSet failed = new LongOpenHashSet();
     private final Long2IntOpenHashMap fails = new Long2IntOpenHashMap();
-    private final List<Pending> inFlight = new ArrayList<>();
-    private final List<ChunkEntry> retry = new ArrayList<>();
     private long startTime;
     private boolean ignite = true;
-    private int timeouts = 0;
-
-    private static final class Pending {
-        final ChunkEntry entry;
-        int age;
-        Pending(ChunkEntry entry) { this.entry = entry; }
-    }
+    private int total = 0;                             // ile chunkow jest w polu razenia
 
     public NukeBlast(ServerLevel level, BlockPos center, float yield) {
         this.level = level;
@@ -103,11 +91,9 @@ public class NukeBlast {
         for (int dx = -rc; dx <= rc; dx++) {
             for (int dz = -rc; dz <= rc; dz++) {
                 int cx = gcx + dx, cz = gcz + dz;
-                double dist = distanceTo(cx, cz);
-                if (dist <= FIRE_RADIUS) chunks.add(new ChunkEntry(cx, cz, (float) dist));
+                if (distanceTo(cx, cz) <= FIRE_RADIUS) total++;
             }
         }
-        chunks.sort(Comparator.comparingDouble(ChunkEntry::dist));
         this.startTime = level.getGameTime();
     }
 
@@ -132,17 +118,12 @@ public class NukeBlast {
     }
 
     String status() {
-        return String.format("wybuch %.1f kt w %d %d %d: zniszczone %d/%d, wczytywane %d, w kolejce %d, pominiete %d, ponowienia %d",
-                yield, center.getX(), center.getY(), center.getZ(), done.size(), chunks.size(), inFlight.size(),
-                Math.max(0, chunks.size() - cursor) + retry.size(), failed.size(), timeouts);
+        return String.format("wybuch %.1f kt w %d %d %d: zniszczone %d z %d chunkow (reszta po wejsciu gracza), bledy %d",
+                yield, center.getX(), center.getY(), center.getZ(), done.size(), total, failed.size());
     }
 
-    boolean complete() {
-        return tick * BLAST_SPEED_PER_TICK >= WIND_RADIUS && cursor >= chunks.size() && inFlight.isEmpty() && retry.isEmpty();
-    }
-
-    int failedCount() {
-        return failed.size();
+    int doneCount() {
+        return done.size();
     }
 
     private double distanceTo(int cx, int cz) {
@@ -162,75 +143,52 @@ public class NukeBlast {
         int doneBefore = done.size();
 
         if (tick == 0 && Config.DAMAGE_ENTITIES.get()) thermalPulse();
-
-        if (Config.DAMAGE_BLOCKS.get()) {
-            requestChunks(wave);
-            processLoaded();
-        } else {
-            cursor = chunks.size();
-        }
+        if (Config.DAMAGE_BLOCKS.get() && done.size() + failed.size() < total) damageNearPlayers(wave);
 
         if (spreading) {
             if (Config.DAMAGE_ENTITIES.get()) blastEntities(Math.min(wave, WIND_RADIUS));
             tick++;
         }
-        if (tick % 200 == 0 && spreading || !spreading && level.getGameTime() % 200 == 0) {
-            LogUtils.getLogger().info("[atombomb] {}", status());
-        }
         return spreading || done.size() != doneBefore;
     }
 
-    /** Sami wczytujemy kolejne chunki (bilet), wiec nie zalezymy od tego, gdzie jest gracz. */
-    private void requestChunks(double wave) {
-        while (inFlight.size() < MAX_IN_FLIGHT) {
-            ChunkEntry e;
-            if (cursor < chunks.size() && chunks.get(cursor).dist() <= wave) {
-                e = chunks.get(cursor++);
-                if (done.contains(ChunkPos.asLong(e.cx(), e.cz()))) continue;
-            } else if (cursor >= chunks.size() && !retry.isEmpty()) {
-                e = retry.remove(retry.size() - 1);
-            } else {
-                return;
-            }
-            ChunkPos cp = new ChunkPos(e.cx(), e.cz());
-            level.getChunkSource().addRegionTicket(TICKET, cp, 1, cp); // chunk i sasiedzi w pelni wczytani
-            inFlight.add(new Pending(e));
-        }
-    }
+    /**
+     * Niszczy tylko chunki w zasiegu widzenia graczy, ktore gra juz wczytala. Niczego nie wczytuje ani nie
+     * generuje. Sprawdzane co tick (nie przez zdarzenie wczytania), wiec zaden odwiedzony chunk nie przepada.
+     */
+    private void damageNearPlayers(double wave) {
+        int view = level.getServer().getPlayerList().getViewDistance() + 1;
+        List<ChunkPos> observers = new ArrayList<>(TEST_OBSERVERS);
+        for (ServerPlayer p : level.players()) observers.add(p.chunkPosition());
 
-    private boolean neighbourhoodLoaded(int cx, int cz) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (level.getChunkSource().getChunkNow(cx + dx, cz + dz) == null) return false;
-            }
-        }
-        return true;
-    }
-
-    private void processLoaded() {
-        long deadline = System.nanoTime() + Config.MAX_MS_PER_TICK.get() * 1_000_000L;
-        for (Iterator<Pending> it = inFlight.iterator(); it.hasNext() && System.nanoTime() <= deadline; ) {
-            Pending p = it.next();
-            ChunkEntry e = p.entry;
-            long key = ChunkPos.asLong(e.cx(), e.cz());
-            if (!neighbourhoodLoaded(e.cx(), e.cz())) {
-                if (++p.age < LOAD_TIMEOUT) continue;
-                timeouts++;
-                LogUtils.getLogger().warn("[atombomb] chunk {} {} nie wczytal sie, ponowie", e.cx(), e.cz());
-                retry.add(e);
-            } else {
-                try {
-                    processChunk(e);
-                    done.add(key);
-                } catch (Exception ex) {
-                    LogUtils.getLogger().error("[atombomb] blad w chunku {} {}", e.cx(), e.cz(), ex);
-                    if (fails.addTo(key, 1) + 1 < MAX_FAILS) retry.add(e);
-                    else failed.add(key);
+        List<ChunkEntry> todo = new ArrayList<>();
+        LongOpenHashSet seen = new LongOpenHashSet();
+        for (ChunkPos o : observers) {
+            for (int dx = -view; dx <= view; dx++) {
+                for (int dz = -view; dz <= view; dz++) {
+                    int cx = o.x + dx, cz = o.z + dz;
+                    long key = ChunkPos.asLong(cx, cz);
+                    if (done.contains(key) || failed.contains(key) || !seen.add(key)) continue;
+                    double dist = distanceTo(cx, cz);
+                    if (dist > FIRE_RADIUS || dist > wave) continue;
+                    if (level.getChunkSource().getChunkNow(cx, cz) == null) continue;
+                    todo.add(new ChunkEntry(cx, cz, dx * dx + dz * dz)); // najpierw te tuz obok gracza
                 }
             }
-            ChunkPos cp = new ChunkPos(e.cx(), e.cz());
-            level.getChunkSource().removeRegionTicket(TICKET, cp, 1, cp);
-            it.remove();
+        }
+        todo.sort(Comparator.comparingDouble(ChunkEntry::dist));
+
+        long deadline = System.nanoTime() + Config.MAX_MS_PER_TICK.get() * 1_000_000L;
+        for (ChunkEntry e : todo) {
+            long key = ChunkPos.asLong(e.cx(), e.cz());
+            try {
+                processChunk(e);
+                done.add(key);
+            } catch (Exception ex) {
+                LogUtils.getLogger().error("[atombomb] blad w chunku {} {}", e.cx(), e.cz(), ex);
+                if (fails.addTo(key, 1) + 1 >= MAX_FAILS) failed.add(key);
+            }
+            if (System.nanoTime() > deadline) break;
         }
     }
 

@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,6 +19,7 @@ public final class SelfTest {
     private static final int HEIGHT = 8;
     private static int ticks = 0;
     private static int surface;
+    private static boolean untouched = false;
 
     @SubscribeEvent
     public static void onTick(ServerTickEvent.Post event) {
@@ -31,19 +33,29 @@ public final class SelfTest {
             for (int[] p : POINTS) level.setBlock(marker(p), Blocks.GLASS.defaultBlockState(), 2);
         } else if (ticks == 400) {
             NukeBlastManager.start(level, new BlockPos(0, surface + 1, 0), 15f);
-        } else if (ticks > 500 && ticks % 100 == 0 && NukeBlastManager.idle(level)) {
-            int bad = NukeBlastManager.lastFailed;
+        } else if (ticks == 900) {
+            // nikogo nie bylo daleko: tamten teren ma byc nadal caly
+            BlockPos far = marker(POINTS[4]);
+            level.getChunk(far.getX() >> 4, far.getZ() >> 4);
+            untouched = !level.getBlockState(far).isAir() && NukeBlastManager.destroyedChunks(level) == 0;
+            LogUtils.getLogger().info("ATOMBOMB SELFTEST przed wejsciem nietkniete: {}", untouched);
+        } else if (ticks == 950) {
+            // "gracz wchodzi" w kazdy z punktow
             for (int[] p : POINTS) {
                 BlockPos m = marker(p);
-                level.getChunk(m.getX() >> 4, m.getZ() >> 4);
-                boolean gone = level.getBlockState(m).isAir();
-                LogUtils.getLogger().info("ATOMBOMB SELFTEST punkt {} {}: {}", p[0], p[1], gone ? "zniszczony" : "CALY");
-                if (!gone) bad++;
+                level.setChunkForced(m.getX() >> 4, m.getZ() >> 4, true);
+                NukeBlast.TEST_OBSERVERS.add(new ChunkPos(m.getX() >> 4, m.getZ() >> 4));
             }
-            finish(bad == 0);
-        } else if (ticks > 20 * 60 * 18) {
-            LogUtils.getLogger().error("ATOMBOMB SELFTEST timeout");
-            finish(false);
+        } else if (ticks == 2000) {
+            boolean ok = untouched;
+            for (int[] p : POINTS) {
+                boolean gone = level.getBlockState(marker(p)).isAir();
+                LogUtils.getLogger().info("ATOMBOMB SELFTEST punkt {} {}: {}", p[0], p[1], gone ? "zniszczony" : "CALY");
+                ok &= gone;
+            }
+            int n = NukeBlastManager.destroyedChunks(level);
+            LogUtils.getLogger().info("ATOMBOMB SELFTEST zniszczonych chunkow: {}", n);
+            finish(ok && n < 2000);
         }
     }
 
