@@ -1,8 +1,5 @@
 package pl.atombomb.blast;
 
-import static pl.atombomb.blast.NukeConstants.FIRE_RADIUS;
-import static pl.atombomb.blast.NukeConstants.GLASS_RADIUS;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +30,8 @@ final class TreeFeller {
      * @param dirX   wektor od epicentrum do drzewa
      * @param dist   pozioma odleglosc od epicentrum
      */
-    static void tryFell(ServerLevel level, RandomSource random, int x, int z, int ground, double dirX, double dirZ, double dist) {
+    static void tryFell(ServerLevel level, RandomSource random, int x, int z, int ground, double dirX, double dirZ, double dist,
+                        double glassRadius, double fireRadius) {
         int base = ground + 1;
         BlockState first = get(level, x, base, z);
         if (first == null || !isTrunk(first)) return;
@@ -47,9 +45,9 @@ final class TreeFeller {
         BlockState leaves = naturalLeavesNear(level, x, base + height - 1, z);
         if (leaves == null) return; // slup z klocow bez lisci to budowla, nie drzewo
 
-        boolean heavy = dist <= GLASS_RADIUS;
+        boolean heavy = dist <= glassRadius;
         if (!heavy) {
-            float chance = Mth.lerp((float) ((dist - GLASS_RADIUS) / (FIRE_RADIUS - GLASS_RADIUS)), 0.65f, 0.15f);
+            float chance = Mth.lerp((float) ((dist - glassRadius) / (fireRadius - glassRadius)), 0.65f, 0.15f);
             if (random.nextFloat() >= chance) return;
         }
 

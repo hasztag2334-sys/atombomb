@@ -25,14 +25,6 @@ public final class Config {
             .comment("Czy fala uderzeniowa powala drzewa (540-1500 m).")
             .define("fellTrees", true);
 
-    public static final ModConfigSpec.BooleanValue LOAD_MISSING_CHUNKS = B
-            .comment("Jesli true, chunki niezaladowane w momencie nadejscia fali zostana wczytane (blokujaco!) i zniszczone. Domyslnie niszczone sa tylko juz zaladowane chunki.")
-            .define("loadMissingChunks", false);
-
-    public static final ModConfigSpec.IntValue LOAD_MISSING_CHUNKS_RADIUS = B
-            .comment("Promien (w blokach/metrach) do ktorego wczytywane sa brakujace chunki, o ile loadMissingChunks = true.")
-            .defineInRange("loadMissingChunksRadius", 600, 0, 1500);
-
     public static final ModConfigSpec SPEC = B.build();
 
     private Config() {}

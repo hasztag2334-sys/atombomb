@@ -34,6 +34,7 @@ public class NukeMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return stillValid(access, player, ModRegistry.NUKE_BLOCK.get());
+        return stillValid(access, player, ModRegistry.NUKE_BLOCK.get())
+                || stillValid(access, player, ModRegistry.CUSTOM_BLOCK.get());
     }
 }

@@ -71,8 +71,9 @@ final class NukeCloudRenderer {
         int[] previousTextures = {RenderSystem.getShaderTexture(0), RenderSystem.getShaderTexture(1), RenderSystem.getShaderTexture(2)};
 
         for (NukeEffect e : effects) {
-            CloudTimeline.State s = CloudTimeline.at(e.age);
+            CloudTimeline.State s = CloudTimeline.at(e.age, e.yield);
             if (!potentiallyVisible(e, s, cam, look)) continue;
+            float k = e.k;
 
             // 1) ray marching
             low.setClearColor(0f, 0f, 0f, 0f);
@@ -87,14 +88,15 @@ final class NukeCloudRenderer {
             RenderSystem.setShaderTexture(1, SIM);
             RenderSystem.setShaderTexture(2, depthTexture);
 
-            volume.safeGetUniform("InvViewProj").set(inverse);
-            set(volume, "GroundZero", (float) (e.x - cam.x), (float) (e.y - cam.y), (float) (e.z - cam.z));
-            set(volume, "Time", e.age);
+            // shader liczy w przestrzeni 15 kt: wszystkie odleglosci i czas fali dzielone przez k
+            volume.safeGetUniform("InvViewProj").set(new Matrix4f().scaling(1f / k).mul(inverse));
+            set(volume, "GroundZero", (float) (e.x - cam.x) / k, (float) (e.y - cam.y) / k, (float) (e.z - cam.z) / k);
+            set(volume, "Time", e.age / k);
             set(volume, "Cloud", s.height, s.radius, s.frame, s.fade);
             set(volume, "Core", s.coreR, s.coreZ, s.capBase, s.capHeat);
             set(volume, "Roll", s.rollRate, s.rollPeriod, s.gameCapBase, e.rollPhase);
             set(volume, "Skirt", s.skirtRadius, s.skirtHeight, s.skirtDensity);
-            set(volume, "Stem", s.stemRadius, s.stemDensity, s.windShift, 0f);
+            set(volume, "Stem", s.stemRadius, s.stemDensity, s.windShift, s.ice);
             set(volume, "Fire", s.fireY, s.fireRadius, s.fireTemp, s.fireWeight);
             set(volume, "Shock", s.shockRadius, s.shellAlpha, s.ringAlpha, s.glow);
             set(volume, "SunDir", light.dir.x, light.dir.y, light.dir.z);
@@ -125,8 +127,8 @@ final class NukeCloudRenderer {
     private static boolean potentiallyVisible(NukeEffect e, CloudTimeline.State s, Vec3 cam, Vector3f look) {
         if (s.fade <= 0.001f) return false;
         if (s.glow > 0.02f) return true; // swiatlo kuli ognia pada na teren takze za plecami patrzacego
-        double radius = Math.max(s.radius * 1.9 + s.windShift + 400.0, Math.min(s.shockRadius, 2100f));
-        double half = Math.max(s.height * 1.2, s.fireY + s.fireRadius * 1.5) * 0.5;
+        double radius = e.k * Math.max(s.radius * 1.9 + s.windShift + 400.0, Math.min(s.shockRadius, 2100f));
+        double half = e.k * Math.max(s.height * 1.2, s.fireY + s.fireRadius * 1.5) * 0.5;
         double dx = e.x - cam.x, dy = e.y + half - cam.y, dz = e.z - cam.z;
         double bound = Math.sqrt(radius * radius + half * half);
         return dx * look.x + dy * look.y + dz * look.z > -bound;

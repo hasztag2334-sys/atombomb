@@ -19,6 +19,7 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import pl.atombomb.block.CustomNukeBlock;
 import pl.atombomb.block.NukeBlock;
 import pl.atombomb.block.NukeBlockEntity;
 import pl.atombomb.menu.NukeMenu;
@@ -37,8 +38,13 @@ public final class ModRegistry {
 
     public static final DeferredItem<BlockItem> NUKE_ITEM = ITEMS.registerSimpleBlockItem("nuke_bomb", NUKE_BLOCK, new Item.Properties());
 
+    public static final DeferredBlock<CustomNukeBlock> CUSTOM_BLOCK = BLOCKS.registerBlock("custom_nuke_bomb", CustomNukeBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(5.0F, 600.0F).sound(SoundType.METAL));
+
+    public static final DeferredItem<BlockItem> CUSTOM_ITEM = ITEMS.registerSimpleBlockItem("custom_nuke_bomb", CUSTOM_BLOCK, new Item.Properties());
+
     public static final Supplier<BlockEntityType<NukeBlockEntity>> NUKE_BE = BLOCK_ENTITIES.register("nuke_bomb",
-            () -> BlockEntityType.Builder.of(NukeBlockEntity::new, NUKE_BLOCK.get()).build(null));
+            () -> BlockEntityType.Builder.of(NukeBlockEntity::new, NUKE_BLOCK.get(), CUSTOM_BLOCK.get()).build(null));
 
     public static final Supplier<MenuType<NukeMenu>> NUKE_MENU = MENUS.register("nuke_menu",
             () -> IMenuTypeExtension.create((id, inv, buf) -> new NukeMenu(id, inv, buf.readBlockPos())));
@@ -47,7 +53,10 @@ public final class ModRegistry {
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.atombomb"))
                     .icon(() -> new ItemStack(NUKE_ITEM.get()))
-                    .displayItems((params, output) -> output.accept(NUKE_ITEM.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(NUKE_ITEM.get());
+                        output.accept(CUSTOM_ITEM.get());
+                    })
                     .build());
 
     public static void register(IEventBus bus) {

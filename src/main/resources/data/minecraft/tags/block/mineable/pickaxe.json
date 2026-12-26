@@ -1,1 +1,6 @@
-{ "values": ["atombomb:nuke_bomb"] }
+{
+  "values": [
+    "atombomb:nuke_bomb",
+    "atombomb:custom_nuke_bomb"
+  ]
+}

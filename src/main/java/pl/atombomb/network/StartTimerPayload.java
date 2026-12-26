@@ -15,13 +15,14 @@ import pl.atombomb.block.NukeBlockEntity;
 import pl.atombomb.menu.NukeMenu;
 
 /** Klient -> serwer: uzbroj bombe na pos z timerem w sekundach. */
-public record StartTimerPayload(BlockPos pos, int seconds) implements CustomPacketPayload {
+public record StartTimerPayload(BlockPos pos, int seconds, float yield) implements CustomPacketPayload {
     public static final Type<StartTimerPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(AtomBombMod.MODID, "start_timer"));
 
     public static final StreamCodec<ByteBuf, StartTimerPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, StartTimerPayload::pos,
             ByteBufCodecs.VAR_INT, StartTimerPayload::seconds,
+            ByteBufCodecs.FLOAT, StartTimerPayload::yield,
             StartTimerPayload::new);
 
     @Override
@@ -35,7 +36,7 @@ public record StartTimerPayload(BlockPos pos, int seconds) implements CustomPack
             if (!(player.containerMenu instanceof NukeMenu menu) || !menu.getPos().equals(payload.pos())) return;
             if (player.distanceToSqr(Vec3.atCenterOf(payload.pos())) > 64.0) return;
             if (player.level().getBlockEntity(payload.pos()) instanceof NukeBlockEntity be) {
-                if (be.start(Mth.clamp(payload.seconds(), 5, 3600))) {
+                if (be.start(Mth.clamp(payload.seconds(), 5, 3600), payload.yield())) {
                     player.closeContainer();
                 }
             }

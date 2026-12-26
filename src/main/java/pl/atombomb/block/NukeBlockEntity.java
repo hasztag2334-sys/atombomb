@@ -17,6 +17,8 @@ import pl.atombomb.blast.NukeBlastManager;
 
 public class NukeBlockEntity extends BlockEntity {
     private int ticksLeft = -1;
+    private float yield = 15f;
+    private boolean forcedChunk = false; // czy to my wymusilismy ladowanie chunka
 
     public NukeBlockEntity(BlockPos pos, BlockState state) {
         super(ModRegistry.NUKE_BE.get(), pos, state);
@@ -27,9 +29,14 @@ public class NukeBlockEntity extends BlockEntity {
     }
 
     /** Uzbraja bombe. Zwraca false, jesli juz odliczala. */
-    public boolean start(int seconds) {
+    public boolean start(int seconds, float kilotons) {
         if (ticksLeft >= 0) return false;
+        yield = getBlockState().getBlock() instanceof CustomNukeBlock ? Math.max(0.1f, Math.min(100f, kilotons)) : 15f;
         ticksLeft = Math.max(1, seconds) * 20;
+        if (level instanceof ServerLevel sl) {
+            // bez tego timer staje, gdy gracz odleci i chunk sie wyladuje
+            forcedChunk = sl.setChunkForced(worldPosition.getX() >> 4, worldPosition.getZ() >> 4, true);
+        }
         setChanged();
         if (level != null) {
             level.playSound(null, worldPosition, ModSounds.BEEP, SoundSource.BLOCKS, 2.0F, 0.6F);
@@ -41,8 +48,8 @@ public class NukeBlockEntity extends BlockEntity {
         if (be.ticksLeft < 0 || !(level instanceof ServerLevel sl)) return;
 
         if (be.ticksLeft == 0) {
-            be.ticksLeft = -1;
-            NukeBlastManager.start(sl, pos);
+            be.releaseChunk(sl);
+            NukeBlastManager.start(sl, pos, be.yield);
             return;
         }
 
@@ -61,15 +68,38 @@ public class NukeBlockEntity extends BlockEntity {
         be.ticksLeft--;
     }
 
+    public void releaseBrokenBomb(ServerLevel sl) {
+        releaseChunk(sl);
+    }
+
+    /** Przestaje wymuszac chunk (po wybuchu albo zniszczeniu bomby). */
+    void releaseChunk(ServerLevel sl) {
+        if (ticksLeft < 0) return;
+        ticksLeft = -1;
+        for (BlockEntity other : sl.getChunkAt(worldPosition).getBlockEntities().values()) {
+            if (other != this && other instanceof NukeBlockEntity bomb && bomb.isArmed()) {
+                bomb.forcedChunk |= forcedChunk; // inna uzbrojona bomba w tym samym chunku
+                bomb.setChanged();
+                return;
+            }
+        }
+        if (forcedChunk) sl.setChunkForced(worldPosition.getX() >> 4, worldPosition.getZ() >> 4, false);
+        forcedChunk = false;
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putInt("TicksLeft", ticksLeft);
+        tag.putFloat("Yield", yield);
+        tag.putBoolean("ForcedChunk", forcedChunk);
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         ticksLeft = tag.contains("TicksLeft") ? tag.getInt("TicksLeft") : -1;
+        forcedChunk = tag.getBoolean("ForcedChunk");
+        yield = tag.contains("Yield") ? tag.getFloat("Yield") : 15f;
     }
 }

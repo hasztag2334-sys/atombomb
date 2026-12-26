@@ -279,7 +279,7 @@ vec4 marchCloud(vec3 ro, vec3 rd, float maxDist, float jitter, out float firstHi
             vec3 smokeCol = mix(vec3(0.30, 0.21, 0.16), vec3(0.78, 0.72, 0.67), smoothstep(8.0, 90.0, Time));
             float nox = smoothstep(3.0, 9.0, Time) * (1.0 - smoothstep(25.0, 110.0, Time));
             smokeCol = mix(smokeCol, vec3(0.66, 0.34, 0.19), nox * 0.6);
-            smokeCol = mix(smokeCol, vec3(0.97, 0.95, 0.93), smoothstep(0.62, 0.98, hN) * smoothstep(45.0, 220.0, Time));
+            smokeCol = mix(smokeCol, vec3(0.97, 0.95, 0.93), smoothstep(0.62, 0.98, hN) * smoothstep(45.0, 220.0, Time) * Stem.w);
             vec3 albedo = mix(smokeCol, vec3(0.70, 0.56, 0.41), dusty);
 
             float ao = mix(0.62, 1.0, soft);

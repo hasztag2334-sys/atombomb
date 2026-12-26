@@ -19,5 +19,6 @@
   "atombomb.configuration.startFires": "Podpalaj",
   "atombomb.configuration.fellTrees": "Powalaj drzewa",
   "atombomb.configuration.loadMissingChunks": "Wczytuj brakujące chunki",
-  "atombomb.configuration.loadMissingChunksRadius": "Promień wczytywania chunków"
+  "atombomb.configuration.loadMissingChunksRadius": "Promień wczytywania chunków",
+  "block.atombomb.custom_nuke_bomb": "Bomba atomowa (regulowana)"
 }

@@ -1,20 +1,20 @@
 package pl.atombomb.blast;
 
 import static pl.atombomb.blast.NukeConstants.BLAST_SPEED_PER_TICK;
-import static pl.atombomb.blast.NukeConstants.BUILDING_RADIUS;
-import static pl.atombomb.blast.NukeConstants.CRATER_DEPTH;
-import static pl.atombomb.blast.NukeConstants.CRATER_RADIUS;
-import static pl.atombomb.blast.NukeConstants.FIRE_RADIUS;
-import static pl.atombomb.blast.NukeConstants.GLASS_RADIUS;
-import static pl.atombomb.blast.NukeConstants.INCINERATION_RADIUS;
-import static pl.atombomb.blast.NukeConstants.WIND_RADIUS;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
+import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -58,53 +58,180 @@ public class NukeBlast {
     private int tick = 0;
     private double lastEntityRadius = -1.0;
 
-    public NukeBlast(ServerLevel level, BlockPos center) {
+    private static final long FIRE_WINDOW_TICKS = 2400;
+    private static final int MAX_IN_FLIGHT = 32;       // ile chunkow naraz wczytujemy
+    private static final int LOAD_TIMEOUT = 1200;      // tickow, potem chunk wraca na koniec kolejki
+    private static final int MAX_FAILS = 3;
+    private static final TicketType<ChunkPos> TICKET =
+            TicketType.create("atombomb", Comparator.comparingLong(ChunkPos::toLong));
+
+    private final float yield;
+    private final double scale;                        // pierwiastek szescienny z mocy wzgledem 15 kt
+    private final double CRATER_RADIUS, CRATER_DEPTH, INCINERATION_RADIUS, BUILDING_RADIUS, GLASS_RADIUS, FIRE_RADIUS, WIND_RADIUS;
+    private final LongOpenHashSet done = new LongOpenHashSet();
+    private final LongOpenHashSet failed = new LongOpenHashSet();
+    private final Long2IntOpenHashMap fails = new Long2IntOpenHashMap();
+    private final List<Pending> inFlight = new ArrayList<>();
+    private final List<ChunkEntry> retry = new ArrayList<>();
+    private long startTime;
+    private boolean ignite = true;
+    private int timeouts = 0;
+
+    private static final class Pending {
+        final ChunkEntry entry;
+        int age;
+        Pending(ChunkEntry entry) { this.entry = entry; }
+    }
+
+    public NukeBlast(ServerLevel level, BlockPos center, float yield) {
         this.level = level;
         this.center = center.immutable();
         this.cx0 = center.getX() + 0.5;
         this.cz0 = center.getZ() + 0.5;
+        this.yield = yield;
+        this.scale = Math.cbrt(yield / 15.0);
+        CRATER_RADIUS = NukeConstants.CRATER_RADIUS * scale;
+        CRATER_DEPTH = NukeConstants.CRATER_DEPTH * scale;
+        INCINERATION_RADIUS = NukeConstants.INCINERATION_RADIUS * scale;
+        BUILDING_RADIUS = NukeConstants.BUILDING_RADIUS * scale;
+        GLASS_RADIUS = NukeConstants.GLASS_RADIUS * scale;
+        FIRE_RADIUS = NukeConstants.FIRE_RADIUS * scale;
+        WIND_RADIUS = NukeConstants.WIND_RADIUS * scale;
 
         int gcx = center.getX() >> 4, gcz = center.getZ() >> 4;
         int rc = (int) Math.ceil(FIRE_RADIUS / 16.0) + 1;
         for (int dx = -rc; dx <= rc; dx++) {
             for (int dz = -rc; dz <= rc; dz++) {
                 int cx = gcx + dx, cz = gcz + dz;
-                double nx = Mth.clamp(cx0, cx * 16.0, cx * 16.0 + 16.0);
-                double nz = Mth.clamp(cz0, cz * 16.0, cz * 16.0 + 16.0);
-                double dist = Math.hypot(nx - cx0, nz - cz0);
+                double dist = distanceTo(cx, cz);
                 if (dist <= FIRE_RADIUS) chunks.add(new ChunkEntry(cx, cz, (float) dist));
             }
         }
         chunks.sort(Comparator.comparingDouble(ChunkEntry::dist));
+        this.startTime = level.getGameTime();
+    }
+
+    static NukeBlast load(ServerLevel level, CompoundTag tag) {
+        float yield = tag.contains("Yield") ? tag.getFloat("Yield") : 15f;
+        NukeBlast b = new NukeBlast(level, BlockPos.of(tag.getLong("Center")), yield);
+        b.tick = tag.getInt("Tick");
+        b.startTime = tag.getLong("Start");
+        b.lastEntityRadius = Math.min(b.tick * BLAST_SPEED_PER_TICK, b.WIND_RADIUS);
+        for (long key : tag.getLongArray("Done")) b.done.add(key);
+        return b;
+    }
+
+    CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
+        tag.putLong("Center", center.asLong());
+        tag.putFloat("Yield", yield);
+        tag.putInt("Tick", tick);
+        tag.putLong("Start", startTime);
+        tag.putLongArray("Done", done.toLongArray());
+        return tag;
+    }
+
+    String status() {
+        return String.format("wybuch %.1f kt w %d %d %d: zniszczone %d/%d, wczytywane %d, w kolejce %d, pominiete %d, ponowienia %d",
+                yield, center.getX(), center.getY(), center.getZ(), done.size(), chunks.size(), inFlight.size(),
+                Math.max(0, chunks.size() - cursor) + retry.size(), failed.size(), timeouts);
+    }
+
+    boolean complete() {
+        return tick * BLAST_SPEED_PER_TICK >= WIND_RADIUS && cursor >= chunks.size() && inFlight.isEmpty() && retry.isEmpty();
+    }
+
+    int failedCount() {
+        return failed.size();
+    }
+
+    private double distanceTo(int cx, int cz) {
+        double nx = Mth.clamp(cx0, cx * 16.0, cx * 16.0 + 16.0);
+        double nz = Mth.clamp(cz0, cz * 16.0, cz * 16.0 + 16.0);
+        return Math.hypot(nx - cx0, nz - cz0);
     }
 
     public ServerLevel level() {
         return level;
     }
 
-    /** @return true, gdy wybuch sie zakonczyl. */
+    /** @return true, gdy zmienil sie stan do zapisania. */
     public boolean tick() {
         double wave = tick * BLAST_SPEED_PER_TICK;
+        boolean spreading = wave < WIND_RADIUS;
+        int doneBefore = done.size();
 
         if (tick == 0 && Config.DAMAGE_ENTITIES.get()) thermalPulse();
 
         if (Config.DAMAGE_BLOCKS.get()) {
-            long deadline = System.nanoTime() + Config.MAX_MS_PER_TICK.get() * 1_000_000L;
-            while (cursor < chunks.size()) {
-                ChunkEntry e = chunks.get(cursor);
-                if (e.dist() > wave) break;
-                processChunk(e);
-                cursor++;
-                if (System.nanoTime() > deadline) break;
-            }
+            requestChunks(wave);
+            processLoaded();
         } else {
             cursor = chunks.size();
         }
 
-        if (Config.DAMAGE_ENTITIES.get()) blastEntities(Math.min(wave, WIND_RADIUS));
+        if (spreading) {
+            if (Config.DAMAGE_ENTITIES.get()) blastEntities(Math.min(wave, WIND_RADIUS));
+            tick++;
+        }
+        if (tick % 200 == 0 && spreading || !spreading && level.getGameTime() % 200 == 0) {
+            LogUtils.getLogger().info("[atombomb] {}", status());
+        }
+        return spreading || done.size() != doneBefore;
+    }
 
-        tick++;
-        return wave >= WIND_RADIUS && cursor >= chunks.size();
+    /** Sami wczytujemy kolejne chunki (bilet), wiec nie zalezymy od tego, gdzie jest gracz. */
+    private void requestChunks(double wave) {
+        while (inFlight.size() < MAX_IN_FLIGHT) {
+            ChunkEntry e;
+            if (cursor < chunks.size() && chunks.get(cursor).dist() <= wave) {
+                e = chunks.get(cursor++);
+                if (done.contains(ChunkPos.asLong(e.cx(), e.cz()))) continue;
+            } else if (cursor >= chunks.size() && !retry.isEmpty()) {
+                e = retry.remove(retry.size() - 1);
+            } else {
+                return;
+            }
+            ChunkPos cp = new ChunkPos(e.cx(), e.cz());
+            level.getChunkSource().addRegionTicket(TICKET, cp, 1, cp); // chunk i sasiedzi w pelni wczytani
+            inFlight.add(new Pending(e));
+        }
+    }
+
+    private boolean neighbourhoodLoaded(int cx, int cz) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (level.getChunkSource().getChunkNow(cx + dx, cz + dz) == null) return false;
+            }
+        }
+        return true;
+    }
+
+    private void processLoaded() {
+        long deadline = System.nanoTime() + Config.MAX_MS_PER_TICK.get() * 1_000_000L;
+        for (Iterator<Pending> it = inFlight.iterator(); it.hasNext() && System.nanoTime() <= deadline; ) {
+            Pending p = it.next();
+            ChunkEntry e = p.entry;
+            long key = ChunkPos.asLong(e.cx(), e.cz());
+            if (!neighbourhoodLoaded(e.cx(), e.cz())) {
+                if (++p.age < LOAD_TIMEOUT) continue;
+                timeouts++;
+                LogUtils.getLogger().warn("[atombomb] chunk {} {} nie wczytal sie, ponowie", e.cx(), e.cz());
+                retry.add(e);
+            } else {
+                try {
+                    processChunk(e);
+                    done.add(key);
+                } catch (Exception ex) {
+                    LogUtils.getLogger().error("[atombomb] blad w chunku {} {}", e.cx(), e.cz(), ex);
+                    if (fails.addTo(key, 1) + 1 < MAX_FAILS) retry.add(e);
+                    else failed.add(key);
+                }
+            }
+            ChunkPos cp = new ChunkPos(e.cx(), e.cz());
+            level.getChunkSource().removeRegionTicket(TICKET, cp, 1, cp);
+            it.remove();
+        }
     }
 
     // ------------------------------------------------------------------ entities
@@ -124,7 +251,7 @@ public class NukeBlast {
         }
     }
 
-    private static float damageAt(double d) {
+    private float damageAt(double d) {
         if (d <= INCINERATION_RADIUS) return 100000f;
         if (d <= BUILDING_RADIUS) return Mth.lerp((float) ((d - INCINERATION_RADIUS) / (BUILDING_RADIUS - INCINERATION_RADIUS)), 200f, 60f);
         if (d <= GLASS_RADIUS) return Mth.lerp((float) ((d - BUILDING_RADIUS) / (GLASS_RADIUS - BUILDING_RADIUS)), 60f, 20f);
@@ -173,13 +300,7 @@ public class NukeBlast {
 
     private void processChunk(ChunkEntry e) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(e.cx(), e.cz());
-        if (chunk == null) {
-            if (Config.LOAD_MISSING_CHUNKS.get() && e.dist() <= Config.LOAD_MISSING_CHUNKS_RADIUS.get()) {
-                chunk = level.getChunk(e.cx(), e.cz());
-            } else {
-                return; // chunk niezaladowany -> pomijamy
-            }
-        }
+        ignite = level.getGameTime() - startTime < FIRE_WINDOW_TICKS;
         int baseX = e.cx() << 4, baseZ = e.cz() << 4;
         for (int lx = 0; lx < 16; lx++) {
             for (int lz = 0; lz < 16; lz++) {
@@ -218,7 +339,7 @@ public class NukeBlast {
 
         // 540-1500 m: fala uderzeniowa kladzie drzewa (zanim usuniemy liscie z tej kolumny)
         if (d > BUILDING_RADIUS && Config.FELL_TREES.get()) {
-            TreeFeller.tryFell(level, random, x, z, ground, x + 0.5 - cx0, z + 0.5 - cz0, d);
+            TreeFeller.tryFell(level, random, x, z, ground, x + 0.5 - cx0, z + 0.5 - cz0, d, GLASS_RADIUS, FIRE_RADIUS);
         }
 
         int rubble = 0;
@@ -237,7 +358,7 @@ public class NukeBlast {
         }
 
         scorchGround(chunk, x, z, ground, d);
-        if (d > INCINERATION_RADIUS && Config.START_FIRES.get()) igniteColumn(chunk, x, z, top, ground, d);
+        if (ignite && d > INCINERATION_RADIUS && Config.START_FIRES.get()) igniteColumn(chunk, x, z, top, ground, d);
     }
 
     /** Co dzieje sie z pojedynczym blokiem nad ziemia, zaleznie od odleglosci. */
@@ -327,8 +448,8 @@ public class NukeBlast {
 
     private BlockState craterFloor(double d) {
         float r = random.nextFloat();
-        if (d < 25 && r < 0.20f) return Blocks.MAGMA_BLOCK.defaultBlockState();
-        if (d < 35 && r < 0.45f) return Blocks.OBSIDIAN.defaultBlockState();
+        if (d < 25 * scale && r < 0.20f) return Blocks.MAGMA_BLOCK.defaultBlockState();
+        if (d < 35 * scale && r < 0.45f) return Blocks.OBSIDIAN.defaultBlockState();
         return Blocks.BLACKSTONE.defaultBlockState();
     }
 

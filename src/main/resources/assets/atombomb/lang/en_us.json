@@ -19,5 +19,6 @@
   "atombomb.configuration.startFires": "Start fires",
   "atombomb.configuration.fellTrees": "Fell trees",
   "atombomb.configuration.loadMissingChunks": "Load missing chunks",
-  "atombomb.configuration.loadMissingChunksRadius": "Chunk loading radius"
+  "atombomb.configuration.loadMissingChunksRadius": "Chunk loading radius",
+  "block.atombomb.custom_nuke_bomb": "Atomic Bomb (adjustable)"
 }

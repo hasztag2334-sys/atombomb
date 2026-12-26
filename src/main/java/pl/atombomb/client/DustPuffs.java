@@ -45,7 +45,8 @@ final class DustPuffs {
     private double waveDone = 0.0;
 
     void spawn(ClientLevel level, NukeEffect e, Vec3 camera, ClientConfig.Quality quality) {
-        double radius = Math.min(343.0 * e.age, WAVE_REACH);
+        double waveReach = WAVE_REACH * e.k;
+        double radius = Math.min(343.0 * e.age, waveReach);
         if (radius <= waveDone) return;
         double previous = waveDone;
         waveDone = radius;
@@ -72,7 +73,7 @@ final class DustPuffs {
                 int bx = Mth.floor(px), bz = Mth.floor(pz);
                 if (!level.hasChunk(bx >> 4, bz >> 4)) continue;
 
-                float strength = (float) Mth.clamp(1.0 - rho / WAVE_REACH, 0.0, 1.0);
+                float strength = (float) Mth.clamp(1.0 - rho / waveReach, 0.0, 1.0);
                 if (random.nextFloat() > 0.2f + 0.8f * strength) continue;
 
                 double dx = (px - e.x) / Math.max(rho, 1.0), dz = (pz - e.z) / Math.max(rho, 1.0);
@@ -88,8 +89,9 @@ final class DustPuffs {
                 p.vx = (float) dx * speed;
                 p.vz = (float) dz * speed;
                 p.vy = 1.0f + 7f * strength * random.nextFloat();
-                p.startSize = 2.5f + 2.5f * random.nextFloat();
-                p.endSize = (9f + 14f * random.nextFloat()) * (0.6f + 0.8f * strength);
+                float sizeScale = (float) Math.sqrt(e.k);
+                p.startSize = (2.5f + 2.5f * random.nextFloat()) * sizeScale;
+                p.endSize = (9f + 14f * random.nextFloat()) * (0.6f + 0.8f * strength) * sizeScale;
                 p.life = 7f + 16f * random.nextFloat() * (0.4f + strength);
                 p.angle = random.nextFloat() * Mth.TWO_PI;
                 p.spin = (random.nextFloat() - 0.5f) * 0.5f;

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "atombomb:block/nuke_side",
+    "down": "atombomb:block/nuke_bottom",
+    "up": "minecraft:block/redstone_block",
+    "north": "atombomb:block/nuke_side",
+    "south": "atombomb:block/nuke_side",
+    "east": "atombomb:block/nuke_side",
+    "west": "atombomb:block/nuke_side"
+  }
+}

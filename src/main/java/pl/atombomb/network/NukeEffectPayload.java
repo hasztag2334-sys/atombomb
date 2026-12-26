@@ -10,7 +10,7 @@ import pl.atombomb.AtomBombMod;
 import pl.atombomb.client.NukeEffects;
 
 /** Serwer -> klient: w tym punkcie wlasnie wybuchla bomba (klient rysuje blysk, kule ognia, grzyb). */
-public record NukeEffectPayload(double x, double y, double z) implements CustomPacketPayload {
+public record NukeEffectPayload(double x, double y, double z, float yield) implements CustomPacketPayload {
     public static final Type<NukeEffectPayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(AtomBombMod.MODID, "nuke_effect"));
 
@@ -18,6 +18,7 @@ public record NukeEffectPayload(double x, double y, double z) implements CustomP
             ByteBufCodecs.DOUBLE, NukeEffectPayload::x,
             ByteBufCodecs.DOUBLE, NukeEffectPayload::y,
             ByteBufCodecs.DOUBLE, NukeEffectPayload::z,
+            ByteBufCodecs.FLOAT, NukeEffectPayload::yield,
             NukeEffectPayload::new);
 
     @Override
@@ -26,6 +27,6 @@ public record NukeEffectPayload(double x, double y, double z) implements CustomP
     }
 
     public static void handle(NukeEffectPayload payload, IPayloadContext ctx) {
-        ctx.enqueueWork(() -> NukeEffects.add(payload.x(), payload.y(), payload.z()));
+        ctx.enqueueWork(() -> NukeEffects.add(payload.x(), payload.y(), payload.z(), payload.yield()));
     }
 }
